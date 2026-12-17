@@ -1,0 +1,55 @@
+services:
+  farmacia-db:
+    image: postgres:16
+    container_name: robotin-farmacia-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: ${FARMACIA_DB_NAME:-farmacia}
+      ROBOTIN_CLIENTE_PASSWORD: ${ROBOTIN_CLIENTE_PASSWORD:?defina ROBOTIN_CLIENTE_PASSWORD en .env}
+      ROBOTIN_FARMACEUTICO_PASSWORD: ${ROBOTIN_FARMACEUTICO_PASSWORD:?defina ROBOTIN_FARMACEUTICO_PASSWORD en .env}
+      ROBOTIN_GERENTE_PASSWORD: ${ROBOTIN_GERENTE_PASSWORD:?defina ROBOTIN_GERENTE_PASSWORD en .env}
+      ROBOTIN_AUTH_PASSWORD: ${ROBOTIN_AUTH_PASSWORD:-}
+    ports:
+      - "${FARMACIA_DB_PORT:-5433}:5432"
+    volumes:
+      - farmacia_datos:/var/lib/postgresql/data
+      - ./bd/farmacia/01_esquema.sql:/docker-entrypoint-initdb.d/01_esquema.sql:ro,Z
+      - ./bd/farmacia/02_datos_ejemplo.sql:/docker-entrypoint-initdb.d/02_datos_ejemplo.sql:ro,Z
+      - ./bd/farmacia/roles.sql:/docker-entrypoint-initdb.d/03_roles.sql:ro,Z
+      - ./bd/farmacia/03_verificar.sql:/docker-entrypoint-initdb.d/04_verificar.sql:ro,Z
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d ${FARMACIA_DB_NAME:-farmacia}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+
+  mcp-base-datos:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: robotin-mcp-base-datos
+    depends_on:
+      farmacia-db:
+        condition: service_healthy
+    environment:
+      MCP_PORT: ${MCP_PORT:-8004}
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET en .env}
+      ORIGINS_PERMITIDOS: ${ORIGINS_PERMITIDOS:-http://localhost:6274,http://127.0.0.1:6274}
+      FARMACIA_DB_HOST: farmacia-db
+      FARMACIA_DB_PORT: 5432
+      FARMACIA_DB_NAME: ${FARMACIA_DB_NAME:-farmacia}
+      FARMACIA_DB_SSLMODE: disable
+      ROBOTIN_CLIENTE_PASSWORD: ${ROBOTIN_CLIENTE_PASSWORD}
+      ROBOTIN_FARMACEUTICO_PASSWORD: ${ROBOTIN_FARMACEUTICO_PASSWORD}
+      ROBOTIN_GERENTE_PASSWORD: ${ROBOTIN_GERENTE_PASSWORD}
+      DB_QUERY_TIMEOUT_MS: ${DB_QUERY_TIMEOUT_MS:-5000}
+      DB_DEFAULT_ROW_LIMIT: ${DB_DEFAULT_ROW_LIMIT:-100}
+      DB_MAX_ROW_LIMIT: ${DB_MAX_ROW_LIMIT:-500}
+    ports:
+      - "${MCP_PORT:-8004}:8004"
+    restart: unless-stopped
+
+volumes:
+  farmacia_datos:

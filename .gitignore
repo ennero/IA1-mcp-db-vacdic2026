@@ -1,0 +1,18 @@
+# Secretos y configuración local
+.env
+bd/**/.env
+
+# Binarios y compilación Go
+bin/
+mcp-base-datos
+*.exe
+*.out
+coverage.out
+
+# Logs y temporales
+*.log
+tmp/
+
+# Estado local del navegador de pruebas y tokens temporales
+.playwright-cli/
+*.jwt

@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_postgres_password
+          POSTGRES_DB: farmacia
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -U postgres -d farmacia"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+
+      - name: Initialize PostgreSQL schema and role permissions
+        env:
+          PGPASSWORD: ci_postgres_password
+          ROBOTIN_CLIENTE_PASSWORD: ci_cliente_password
+          ROBOTIN_FARMACEUTICO_PASSWORD: ci_farmaceutico_password
+          ROBOTIN_GERENTE_PASSWORD: ci_gerente_password
+          ROBOTIN_AUTH_PASSWORD: ci_auth_password
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql-client
+          psql -h 127.0.0.1 -p 5433 -U postgres -d farmacia -f bd/farmacia/01_esquema.sql
+          psql -h 127.0.0.1 -p 5433 -U postgres -d farmacia -f bd/farmacia/02_datos_ejemplo.sql
+          psql -h 127.0.0.1 -p 5433 -U postgres -d farmacia -f bd/farmacia/roles.sql
+          psql -h 127.0.0.1 -p 5433 -U postgres -d farmacia -f bd/farmacia/03_verificar.sql
+          psql -h 127.0.0.1 -p 5433 -U postgres -d farmacia -f bd/farmacia/pruebas/test_roles.sql
+
+      - name: Run Go vet and unit + integration tests
+        env:
+          TEST_PG_INTEGRATION: "1"
+          JWT_SECRET: ci-test-jwt-secret-with-at-least-32-chars
+          FARMACIA_DB_HOST: 127.0.0.1
+          FARMACIA_DB_PORT: "5433"
+          FARMACIA_DB_NAME: farmacia
+          ROBOTIN_CLIENTE_PASSWORD: ci_cliente_password
+          ROBOTIN_FARMACEUTICO_PASSWORD: ci_farmaceutico_password
+          ROBOTIN_GERENTE_PASSWORD: ci_gerente_password
+        run: |
+          go vet ./...
+          go test -v -race ./...
+          go build ./...
